@@ -1,0 +1,38 @@
+#!/bin/sh
+# garde-fou : avant chaque commit, refuse un fichier texte abime sans le vouloir (fins de ligne, BOM,
+# caracteres invisibles, accents casses, echappements Python). Detail et reparation : README.md.
+#
+# Branchement, au choix :
+#   git config core.hooksPath hooks          (garde_fou.py a cote du dossier hooks)
+#   copie de ce fichier dans .git/hooks/     (garde_fou.py a la racine du depot)
+# Python utilise : $GARDE_FOU_PYTHON s'il est defini, sinon python3, python, puis py -3 (Windows).
+
+racine=$(git rev-parse --show-toplevel) || exit 1
+script=""
+for f in "$(dirname "$0")/../garde_fou.py" "$racine/garde_fou.py"; do
+    if [ -f "$f" ]; then
+        script=$f
+        break
+    fi
+done
+if [ -z "$script" ]; then
+    echo "garde-fou : garde_fou.py introuvable (ni a cote du dossier hooks, ni a la racine du depot)," \
+         "verification sautee (commit accepte)." >&2
+    exit 0
+fi
+
+essayer() {
+    if "$@" -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >/dev/null 2>&1; then
+        exec "$@" "$script" --commit
+    fi
+}
+
+if [ -n "$GARDE_FOU_PYTHON" ]; then
+    essayer "$GARDE_FOU_PYTHON"
+fi
+essayer python3
+essayer python
+essayer py -3
+
+echo "garde-fou : Python 3.10 ou plus introuvable, verification sautee (commit accepte)." >&2
+exit 0
